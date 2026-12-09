@@ -9,7 +9,7 @@ Three.js 构建，**单文件即点即玩**（模型与代码全部内嵌，无�
 
 ## 快速开始
 
-**方式一（推荐）**：双击 `neon-drift.html`，浏览器直接开跑。
+**方式一（推荐）**：双击 `dist/index.html`，浏览器直接开跑。
 
 **方式二**：本地起服务（开发用）
 
@@ -136,7 +136,8 @@ python3 -m http.server 8080
 
 ```
 neon-drift/
-├── neon-drift.html        ← 打包好的单文件游戏（双击开玩）
+├── dist/
+│   └── index.html         ← 打包好的单文件游戏（双击开玩 / 上传服务器）
 ├── index.html             ← 开发入口（ESM + importmap）
 ├── styles.css             ← UI 样式
 ├── build.mjs              ← 打包脚本（esbuild + 内联模型/CSS）

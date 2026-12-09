@@ -4,7 +4,7 @@
  * Requires network only the first time (npx fetches esbuild).
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,5 +26,8 @@ html = html.replace(/<script type="importmap">[\s\S]*?<\/script>\s*/, '');
 html = html.replace(/<script type="module" src="\.\/src\/main\.js"><\/script>/,
   `<script>window.__CAR_GLB="${glb}";</script>\n<script>\n${js}\n</script>`);
 
-writeFileSync(join(root, 'neon-drift.html'), html);
-console.log('built neon-drift.html', (html.length / 1024 / 1024).toFixed(2) + ' MB');
+const distDir = join(root, 'dist');
+mkdirSync(distDir, { recursive: true });
+writeFileSync(join(distDir, 'index.html'), html);
+
+console.log('built dist/index.html', (html.length / 1024 / 1024).toFixed(2) + ' MB (单文件自包含，双击可玩 / 可直接部署)');
