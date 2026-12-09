@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>NEON DRIFT · 极速漂移</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090d1c'/%3E%3Cpath d='M6 22 L13 9 L19 9 L12 22 Z' fill='%2325e6ff'/%3E%3Cpath d='M16 22 L23 9 L26 9 L19 22 Z' fill='%23ff2e88'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./styles.css" />
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+  <canvas id="fx"></canvas>
+
+  <!-- ============ RACE HUD ============ -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="stat">
+        <span class="k">POSITION</span>
+        <div class="v"><b id="pos">4</b><i id="posTotal">/ 4</i></div>
+      </div>
+      <div class="stat">
+        <span class="k">LAP</span>
+        <div class="v"><b id="lap">1</b><i>/ 3</i></div>
+      </div>
+      <div class="timing">
+        <span class="k">RACE TIME</span>
+        <div class="v mono" id="raceTime">00:00.000</div>
+        <div class="last mono" id="lastLap">LAST --:--.---</div>
+        <div class="last mono" id="bestLap">BEST --:--.---</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="brand-mini">NEON<span>DRIFT</span></div>
+    </div>
+
+    <div class="minimap-wrap">
+      <canvas id="minimap" width="240" height="240"></canvas>
+      <div class="mm-label" id="mmLabel">CIRCUIT</div>
+    </div>
+
+    <div class="speedo">
+      <svg viewBox="0 0 240 240" class="dial">
+        <defs>
+          <linearGradient id="gaugeGrad" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#20e7ff" />
+            <stop offset="55%" stop-color="#8b5cff" />
+            <stop offset="100%" stop-color="#ff2e88" />
+          </linearGradient>
+          <filter id="glowF"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <circle cx="120" cy="120" r="104" class="dial-bg" />
+        <path id="gaugeTrack" class="dial-track" d="" />
+        <path id="gaugeArc" class="dial-arc" d="" filter="url(#glowF)" />
+        <g id="ticks"></g>
+      </svg>
+      <div class="speed-read">
+        <div class="num mono" id="speed">0</div>
+        <div class="unit">KM / H</div>
+        <div class="gear monsmall" id="gear">N</div>
+      </div>
+      <div class="boost-badge" id="boostBadge">NITRO</div>
+    </div>
+
+    <div class="nitro-panel">
+      <div class="np-head"><span>N₂O SYSTEM</span><em id="nitroPct">100%</em></div>
+      <div class="np-track">
+        <div class="np-fill" id="nitroFill"></div>
+        <div class="np-lines"></div>
+      </div>
+      <div class="np-foot"><span>DRIFT TO CHARGE</span><span class="key">SPACE</span></div>
+    </div>
+
+    <div class="drift-wrap" id="driftWrap">
+      <div class="drift-title">DRIFT</div>
+      <div class="drift-score mono" id="driftScore">0</div>
+      <div class="drift-mult mono" id="driftMult">x1.0</div>
+      <div class="drift-bar"><i id="driftBar"></i></div>
+    </div>
+
+    <div class="ghost-delta" id="ghostDelta"></div>
+
+    <div class="center-flash" id="centerFlash"></div>
+    <div class="toast" id="toast"></div>
+    <div class="hit-flash" id="hitFlash"></div>
+    <div class="warn" id="warn">WRONG WAY</div>
+    <div class="warn-mid" id="warnMid">N₂O EMPTY</div>
+
+    <div class="hint" id="hint">
+      <span><b>↑</b> 加速</span><span><b>↓</b> 刹车</span><span><b>← →</b> 转向</span>
+      <span><b>SHIFT</b> 漂移</span><span><b>SPACE</b> 氮气</span><span><b>C</b> 视角</span><span><b>R</b> 重开</span>
+    </div>
+
+    <div class="touch" id="touch">
+      <div class="steer-zone" id="steerZone">
+        <div class="steer-ring"><div class="steer-knob" id="steerKnob"></div></div>
+        <span class="touch-hint">拖动转向</span>
+      </div>
+      <div class="pedal-zone">
+        <div class="pedal-row">
+          <button data-key="drift" class="tbtn small">DRIFT</button>
+          <button data-key="nitro" class="tbtn small accent">N₂O</button>
+        </div>
+        <div class="pedal-row main">
+          <button data-key="brake" class="tbtn brake">刹车</button>
+          <button data-key="accel" class="tbtn accel">油门</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ MENU ============ -->
+  <div class="screen" id="menu">
+    <div class="menu-bg"></div>
+    <div class="menu-inner">
+      <div class="logo">
+        <div class="kicker"><i></i> ARCADE RACING · 2088</div>
+        <h1>NEON<span>DRIFT</span></h1>
+        <div class="sub">极 速 漂 移</div>
+        <p class="tagline">在霓虹与钢铁之间，把每一次侧滑都变成推进力。</p>
+      </div>
+
+      <div class="menu-card">
+        <div class="menu-actions">
+          <button class="primary" id="btnStart">
+            <span>开始比赛</span><em>ENTER</em>
+          </button>
+          <button class="ghost garage-btn" id="btnGarage">
+            <span>车库</span><em>G</em>
+          </button>
+          <button class="ghost" id="btnSettingsMenu">
+            <span>设置</span><em>O</em>
+          </button>
+        </div>
+
+        <div class="menu-config">
+          <div class="cfg">
+            <span class="cfg-k">赛道</span>
+            <div class="seg seg-grid" id="segTrack">
+              <button data-track="neon" class="on">霓虹城</button>
+              <button data-track="harbor">港区</button>
+              <button data-track="mountain">盘山</button>
+              <button data-track="highway">湾岸</button>
+              <button data-track="fog">雾隐</button>
+              <button data-track="canyon">赤沙</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="menu-config">
+          <div class="cfg">
+            <span class="cfg-k">模式</span>
+            <div class="seg" id="segMode">
+              <button data-mode="race" class="on">竞速</button>
+              <button data-mode="time">计时</button>
+            </div>
+          </div>
+          <div class="cfg">
+            <span class="cfg-k">难度</span>
+            <div class="seg" id="segDiff">
+              <button data-diff="easy">简单</button>
+              <button data-diff="normal" class="on">中等</button>
+              <button data-diff="hard">困难</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="car-pick" id="carPick">
+          <button data-car="balance" class="on">
+            <b>STRADA 458</b><span>均衡型</span><i class="bar"><em style="width:66%"></em></i>
+          </button>
+          <button data-car="speed">
+            <b>CORSA 488</b><span>极速型</span><i class="bar speed"><em style="width:88%"></em></i>
+          </button>
+          <button data-car="grip">
+            <b>TRIBUTO 430</b><span>抓地型</span><i class="bar grip"><em style="width:74%"></em></i>
+          </button>
+        </div>
+
+        <div class="card-row">
+          <div><b>↑ / W</b><span>油门</span></div>
+          <div><b>↓ / S</b><span>刹车</span></div>
+          <div><b>← →</b><span>转向</span></div>
+          <div><b>SHIFT</b><span>漂移</span></div>
+          <div><b>SPACE</b><span>氮气</span></div>
+          <div><b>C</b><span>视角</span></div>
+        </div>
+        <div class="card-meta">
+          <span id="metaLaps">3 LAPS</span><i></i><span id="metaCars">10 DRIVERS</span><i></i><span id="metaTrack">NEON CITY CIRCUIT</span>
+        </div>
+      </div>
+
+      <div class="menu-foot">
+        <span>漂移积攒氮气 · 出弯全油门 · 撞墙会掉速</span>
+        <div class="foot-right">
+          <span class="coin-mini">◈ <b id="menuCoins">0</b></span>
+          <span class="soundtoggle" id="settingsToggle">设置</span>
+          <span class="soundtoggle" id="qualityToggle">画质 HIGH</span>
+          <span class="soundtoggle" id="soundToggle">SOUND ON</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ RESULTS ============ -->
+  <div class="screen hidden" id="results">
+    <div class="res-inner">
+      <div class="res-head">
+        <div class="kicker">RACE COMPLETE</div>
+        <h2 id="resTitle">第 2 名</h2>
+        <div class="res-sub" id="resSub">NEON CITY CIRCUIT · 3 LAPS</div>
+      </div>
+      <div class="res-table">
+        <div class="res-row head"><span>#</span><span>DRIVER</span><span>TIME</span><span>BEST LAP</span></div>
+        <div id="resRows"></div>
+      </div>
+      <button class="res-more" id="resAll">查看全部 10 位</button>
+      <div class="res-stats">
+        <div><span>总用时</span><b class="mono" id="resTotal">--:--.---</b></div>
+        <div><span>最快单圈</span><b class="mono" id="resBest">--:--.---</b></div>
+        <div><span>最高速度</span><b class="mono" id="resTop">---<i> km/h</i></b></div>
+        <div><span>漂移得分</span><b class="mono" id="resDrift">0</b></div>
+      </div>
+      <div class="res-extra">
+        <div class="res-coins" id="resCoins">本场奖励 ◈ +0</div>
+        <div class="res-prev" id="resPrev"></div>
+      </div>
+      <div class="res-actions">
+        <button class="primary" id="btnAgain"><span>再来一局</span><em>R</em></button>
+        <button class="ghost" id="btnMenu"><span>返回主菜单</span><em>ESC</em></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ GARAGE ============ -->
+  <div class="screen hidden" id="garage">
+    <div class="garage-inner">
+      <div class="garage-head">
+        <div>
+          <div class="kicker"><i></i> GARAGE · 2088</div>
+          <h2>车库</h2>
+        </div>
+        <div class="garage-coins">
+          <span>COINS</span>
+          <b class="mono" id="coinCount">0</b>
+        </div>
+      </div>
+      <div class="garage-body">
+        <div class="garage-col">
+          <div class="garage-label">车辆 / MACHINES</div>
+          <div class="garage-cars" id="garageCars"></div>
+        </div>
+        <div class="garage-col">
+          <div class="garage-label">改装 / UPGRADES</div>
+          <div class="garage-up" id="garageUp"></div>
+          <div class="garage-label lb-label">本赛道纪录 / RECORDS</div>
+          <div class="lb" id="garageLb"></div>
+        </div>
+      </div>
+      <div class="garage-foot">
+        <button class="ghost" id="btnGarageBack"><span>返回</span><em>ESC</em></button>
+        <button class="primary" id="btnGarageRace"><span>驾驶这台车出战</span><em>ENTER</em></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SETTINGS ============ -->
+  <div class="screen hidden" id="settings">
+    <div class="settings-card">
+      <div class="kicker"><i></i> SETTINGS</div>
+      <h2>设置</h2>
+
+      <div class="set-row">
+        <span class="set-k">主音量</span>
+        <input class="set-range" type="range" id="volMaster" min="0" max="100" step="5" value="85" />
+        <b class="set-v mono" id="volMasterVal">85</b>
+      </div>
+      <div class="set-row">
+        <span class="set-k">音乐</span>
+        <input class="set-range" type="range" id="volMusic" min="0" max="100" step="5" value="70" />
+        <b class="set-v mono" id="volMusicVal">70</b>
+      </div>
+
+      <div class="set-row">
+        <span class="set-k">画质</span>
+        <div class="seg" id="segQualitySet">
+          <button data-q="high">高</button>
+          <button data-q="mid">中</button>
+          <button data-q="low">低</button>
+        </div>
+      </div>
+
+      <div class="set-row">
+        <span class="set-k">默认视角</span>
+        <div class="seg" id="segCamSet">
+          <button data-cam="chase">追尾</button>
+          <button data-cam="far">远景</button>
+          <button data-cam="cockpit">驾驶舱</button>
+        </div>
+      </div>
+
+      <div class="set-row">
+        <span class="set-k">默认难度</span>
+        <div class="seg" id="segDiffSet">
+          <button data-diff="easy">简单</button>
+          <button data-diff="normal">中等</button>
+          <button data-diff="hard">困难</button>
+        </div>
+      </div>
+
+      <div class="set-row">
+        <span class="set-k">新手引导</span>
+        <button class="set-btn" id="btnTutAgain">重新查看</button>
+      </div>
+
+      <div class="set-row">
+        <span class="set-k">本地数据</span>
+        <button class="set-btn danger" id="btnResetData">清除金币 / 改装 / 记录</button>
+      </div>
+
+      <div class="settings-foot">
+        <button class="ghost" id="btnSettingsReset">恢复默认</button>
+        <button class="primary" id="btnSettingsBack"><span>返回</span><em>ESC</em></button>
+      </div>
+      <div class="set-hint">设置即时生效并自动保存 · <b>M</b> 静音 · <b>C</b> 切视角</div>
+    </div>
+  </div>
+
+  <!-- ============ FIRST-RUN TUTORIAL ============ -->
+  <div class="tut hidden" id="tut">
+    <div class="tut-card">
+      <div class="tut-index" id="tutIndex">1 / 3</div>
+      <h3 id="tutTitle">用方向键开车</h3>
+      <p id="tutBody">按住 ↑ 加速，← → 转向，↓ 刹车。撞墙会掉速，但不会翻车。</p>
+      <div class="tut-keys" id="tutKeys"><span><b>↑</b></span><span><b>←</b></span><span><b>→</b></span><span><b>↓</b></span></div>
+      <div class="tut-foot">
+        <button class="tut-skip" id="btnTutSkip">跳过</button>
+        <button class="primary" id="btnTutNext"><span>下一步</span><em>ENTER</em></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ PAUSE ============ -->
+  <div class="screen hidden" id="pause">
+    <div class="pause-card">
+      <div class="kicker"><i></i> PAUSED</div>
+      <h2>比赛暂停</h2>
+
+      <div class="pause-stats">
+        <div><span>名次</span><b id="pPos">--</b></div>
+        <div><span>圈数</span><b id="pLap">--</b></div>
+        <div><span>用时</span><b class="mono" id="pTime">--:--.---</b></div>
+        <div><span>最快圈</span><b class="mono" id="pBest">--:--.---</b></div>
+      </div>
+
+      <button class="primary" id="btnResume"><span>继续比赛</span><em>ESC</em></button>
+      <div class="pause-actions">
+        <button class="ghost" id="btnRestart"><span>重新开始</span><em>R</em></button>
+        <button class="ghost" id="btnQuit"><span>返回菜单</span><em>Q</em></button>
+      </div>
+      <div class="cfg pause-q">
+        <span class="cfg-k">视角</span>
+        <div class="seg" id="segCamPause">
+          <button data-cam="chase">追尾</button>
+          <button data-cam="far">远景</button>
+          <button data-cam="cockpit">驾驶舱</button>
+        </div>
+      </div>
+      <div class="cfg pause-q">
+        <span class="cfg-k">画质</span>
+        <div class="seg" id="segQuality">
+          <button data-q="high">高</button>
+          <button data-q="mid">中</button>
+          <button data-q="low">低</button>
+        </div>
+      </div>
+      <div class="cfg pause-q">
+        <span class="cfg-k">音量</span>
+        <input class="set-range" type="range" id="volPause" min="0" max="100" step="5" value="85" />
+      </div>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="load-mark">ND</div>
+    <div class="load-bar"><i></i></div>
+    <div class="load-text">INITIALIZING NEON CITY</div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
