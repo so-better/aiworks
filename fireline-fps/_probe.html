@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#111}canvas{display:block}</style></head><body>
+<script src="./vendor/three.js"></script>
+<script>
+try{
+const r=new THREE.WebGLRenderer({antialias:true});
+r.setSize(640,360); document.body.appendChild(r.domElement);
+const sc=new THREE.Scene(); sc.background=new THREE.Color(0x0b1622);
+const cam=new THREE.PerspectiveCamera(55,640/360,0.1,100); cam.position.set(2,1.6,3); cam.lookAt(0,1,0);
+sc.add(new THREE.HemisphereLight(0x88bbff,0x222018,1.2));
+const dl=new THREE.DirectionalLight(0xffdda8,2); dl.position.set(3,4,2); dl.castShadow=true; sc.add(dl);
+const b=new THREE.Mesh(new THREE.BoxGeometry(1,1,1), new THREE.MeshStandardMaterial({color:0xcc5533,roughness:0.4,metalness:0.2}));
+b.position.y=1; b.castShadow=true; sc.add(b);
+const g=new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshStandardMaterial({color:0x334455}));
+g.rotation.x=-Math.PI/2; g.receiveShadow=true; sc.add(g);
+r.shadowMap.enabled=true; r.render(sc,cam);
+document.title='OK three r'+THREE.REVISION;
+}catch(e){ document.title='ERR '+e.message; }
+</script></body></html>
