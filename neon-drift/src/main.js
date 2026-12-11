@@ -1446,31 +1446,57 @@ function updateCockpitCluster() {
 }
 
 /* ------------------------------ collisions ------------------------------ */
+/* ------------------------------ collisions ------------------------------ */
+/* Arcade car-to-car contact. The previous version re-applied a 0.965 velocity
+   scale on every physics step (120 Hz → ×0.014 per second) and bounced the
+   normal component at 1.5×, so a 180 km/h rear-end became a dead stop. Now:
+   separate, absorb only the closing speed, and charge one capped penalty per
+   contact on a short cooldown — you keep the tangential speed and can still
+   accelerate out of it. */
 function collide(h) {
   impactCooldown -= h;
   if (!rivalsActive) return;
+  const R = 2.7;
+  const R2 = (R + 1.1) * (R + 1.1);
   for (const r of rivals) {
     const dx = player.pos.x - r.pos.x;
     const dz = player.pos.z - r.pos.z;
     const d2 = dx * dx + dz * dz;
-    if (d2 > 7.3 || d2 < 1e-4) continue;
+    if (d2 > R2 || d2 < 1e-4) continue;
     const d = Math.sqrt(d2);
     const nx = dx / d, nz = dz / d;
-    const overlap = 2.7 - d;
-    player.pos.x += nx * overlap * 0.55;
-    player.pos.z += nz * overlap * 0.55;
-    const rel = player.vel.x * nx + player.vel.z * nz;
-    if (rel < 0) {
-      player.vel.x -= nx * rel * 1.5;
-      player.vel.z -= nz * rel * 1.5;
+
+    // 1) push apart, player biased outward so it never feels stuck
+    const overlap = R - d;
+    if (overlap > 0) {
+      player.pos.x += nx * overlap * 0.7;
+      player.pos.z += nz * overlap * 0.7;
     }
-    player.vel.multiplyScalar(0.965);
-    player.shake = Math.max(player.shake, 0.45);
-    r.speed *= 0.985;
-    if (impactCooldown <= 0 && Math.abs(rel) > 4) {
-      impactCooldown = 0.25;
-      fx.impact((player.pos.x + r.pos.x) / 2, player.pos.y + 0.2, (player.pos.z + r.pos.z) / 2, 0.8);
-      audio.impact(0.55);
+
+    // 2) one-shot speed correction per contact (cooldown guarded): the harder
+    //    the closing speed, the more you lose, but never below a "following"
+    //    speed so a rear-end never kills the car — you end up tucked behind
+    //    the rival instead of stopped
+    const rel = player.vel.x * nx + player.vel.z * nz;
+    const speedMag = Math.hypot(player.vel.x, player.vel.z);
+    if (impactCooldown <= 0 && rel < -1) {
+      const closing = -rel;
+      const followSpeed = Math.max(9, (r.speed || 0) * 1.05);
+      const penalty = Math.min(0.18, closing * 0.005);
+      const target = Math.min(speedMag, Math.max(speedMag * (1 - penalty), followSpeed));
+      if (speedMag > 0.01 && target < speedMag) player.vel.multiplyScalar(target / speedMag);
+
+      player.shake = Math.max(player.shake, Math.min(0.8, 0.2 + closing * 0.012));
+      r.speed *= 0.95;
+      impactCooldown = 0.35;
+      fx.impact(
+        (player.pos.x + r.pos.x) / 2, player.pos.y + 0.2, (player.pos.z + r.pos.z) / 2,
+        Math.min(1, 0.4 + closing * 0.01)
+      );
+      audio.impact(Math.min(1, 0.35 + closing * 0.012));
+      hud.hit(Math.min(1, 0.3 + closing * 0.012));
+    } else {
+      player.shake = Math.max(player.shake, 0.16);
     }
   }
 }

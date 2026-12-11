@@ -313,6 +313,7 @@ export class PlayerCar {
     this.roll = 0;
     this.pitch = 0;
     this.accelVis = 0;
+    this.wallCd = 0;
     this.events = [];
   }
 
@@ -342,6 +343,7 @@ export class PlayerCar {
     this.dist = 0;
     this.topSpeed = 0;
     this.wrongWay = 0;
+    this.wallCd = 0;
     this.group.position.copy(this.pos);
     this.group.rotation.set(0, this.yaw, 0);
     this.events.length = 0;
@@ -354,6 +356,7 @@ export class PlayerCar {
 
   update(dt, input) {
     this.events.length = 0;
+    this.wallCd = Math.max(0, this.wallCd - dt);
     const track = this.track;
 
     /* ---- steering ---- */
@@ -447,7 +450,9 @@ export class PlayerCar {
     this.hint = pr.index;
     this.offTrack = Math.abs(pr.lateral) > HALF_WIDTH + 1.25;
 
-    // barrier
+    // barrier — absorb the inward component (no bounce) and charge a single
+    // penalty per impact, so scraping a wall costs a little speed instead of
+    // killing all of it (0.88 per 120 Hz step used to be ≈ instant stop)
     const limit = HALF_WIDTH + 1.75;
     if (Math.abs(pr.lateral) > limit) {
       const sign = Math.sign(pr.lateral);
@@ -455,10 +460,11 @@ export class PlayerCar {
       this.pos.addScaledVector(pr.right, -push);
       const outward = this.vel.dot(pr.right);
       if (outward * sign > 0) {
-        this.vel.addScaledVector(pr.right, -outward * 1.25);
+        this.vel.addScaledVector(pr.right, -outward);
         const impact = Math.abs(outward);
-        this.vel.multiplyScalar(0.88);
-        if (impact > 3) {
+        if (impact > 2.5 && this.wallCd <= 0) {
+          this.wallCd = 0.22;
+          this.vel.multiplyScalar(1 - Math.min(0.14, impact * 0.008));
           this.shake = Math.max(this.shake, Math.min(1, impact / 22));
           this.events.push('impact');
         }

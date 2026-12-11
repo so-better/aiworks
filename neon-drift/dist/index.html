@@ -25796,6 +25796,7 @@ button.ghost em{font-style:normal;font-family:var(--mono);font-size:9px;opacity:
       this.roll = 0;
       this.pitch = 0;
       this.accelVis = 0;
+      this.wallCd = 0;
       this.events = [];
     }
     applySpec(spec = {}) {
@@ -25823,6 +25824,7 @@ button.ghost em{font-style:normal;font-family:var(--mono);font-size:9px;opacity:
       this.dist = 0;
       this.topSpeed = 0;
       this.wrongWay = 0;
+      this.wallCd = 0;
       this.group.position.copy(this.pos);
       this.group.rotation.set(0, this.yaw, 0);
       this.events.length = 0;
@@ -25833,6 +25835,7 @@ button.ghost em{font-style:normal;font-family:var(--mono);font-size:9px;opacity:
     }
     update(dt, input) {
       this.events.length = 0;
+      this.wallCd = Math.max(0, this.wallCd - dt);
       const track2 = this.track;
       const steerTarget = input.steer;
       this.steerVis += (steerTarget - this.steerVis) * Math.min(1, dt * 10);
@@ -25911,10 +25914,11 @@ button.ghost em{font-style:normal;font-family:var(--mono);font-size:9px;opacity:
         this.pos.addScaledVector(pr.right, -push);
         const outward = this.vel.dot(pr.right);
         if (outward * sign > 0) {
-          this.vel.addScaledVector(pr.right, -outward * 1.25);
+          this.vel.addScaledVector(pr.right, -outward);
           const impact = Math.abs(outward);
-          this.vel.multiplyScalar(0.88);
-          if (impact > 3) {
+          if (impact > 2.5 && this.wallCd <= 0) {
+            this.wallCd = 0.22;
+            this.vel.multiplyScalar(1 - Math.min(0.14, impact * 8e-3));
             this.shake = Math.max(this.shake, Math.min(1, impact / 22));
             this.events.push("impact");
           }
@@ -31824,28 +31828,41 @@ button.ghost em{font-style:normal;font-family:var(--mono);font-size:9px;opacity:
   function collide(h) {
     impactCooldown -= h;
     if (!rivalsActive) return;
+    const R = 2.7;
+    const R2 = (R + 1.1) * (R + 1.1);
     for (const r of rivals) {
       const dx = player.pos.x - r.pos.x;
       const dz = player.pos.z - r.pos.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > 7.3 || d2 < 1e-4) continue;
+      if (d2 > R2 || d2 < 1e-4) continue;
       const d = Math.sqrt(d2);
       const nx = dx / d, nz = dz / d;
-      const overlap = 2.7 - d;
-      player.pos.x += nx * overlap * 0.55;
-      player.pos.z += nz * overlap * 0.55;
-      const rel = player.vel.x * nx + player.vel.z * nz;
-      if (rel < 0) {
-        player.vel.x -= nx * rel * 1.5;
-        player.vel.z -= nz * rel * 1.5;
+      const overlap = R - d;
+      if (overlap > 0) {
+        player.pos.x += nx * overlap * 0.7;
+        player.pos.z += nz * overlap * 0.7;
       }
-      player.vel.multiplyScalar(0.965);
-      player.shake = Math.max(player.shake, 0.45);
-      r.speed *= 0.985;
-      if (impactCooldown <= 0 && Math.abs(rel) > 4) {
-        impactCooldown = 0.25;
-        fx.impact((player.pos.x + r.pos.x) / 2, player.pos.y + 0.2, (player.pos.z + r.pos.z) / 2, 0.8);
-        audio.impact(0.55);
+      const rel = player.vel.x * nx + player.vel.z * nz;
+      const speedMag = Math.hypot(player.vel.x, player.vel.z);
+      if (impactCooldown <= 0 && rel < -1) {
+        const closing = -rel;
+        const followSpeed = Math.max(9, (r.speed || 0) * 1.05);
+        const penalty = Math.min(0.18, closing * 5e-3);
+        const target = Math.min(speedMag, Math.max(speedMag * (1 - penalty), followSpeed));
+        if (speedMag > 0.01 && target < speedMag) player.vel.multiplyScalar(target / speedMag);
+        player.shake = Math.max(player.shake, Math.min(0.8, 0.2 + closing * 0.012));
+        r.speed *= 0.95;
+        impactCooldown = 0.35;
+        fx.impact(
+          (player.pos.x + r.pos.x) / 2,
+          player.pos.y + 0.2,
+          (player.pos.z + r.pos.z) / 2,
+          Math.min(1, 0.4 + closing * 0.01)
+        );
+        audio.impact(Math.min(1, 0.35 + closing * 0.012));
+        hud.hit(Math.min(1, 0.3 + closing * 0.012));
+      } else {
+        player.shake = Math.max(player.shake, 0.16);
       }
     }
   }
